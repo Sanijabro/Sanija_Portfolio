@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Panel | Sanija Nimtharu</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #030303;
+        --text: #f5f5f5;
+        --muted: #9c9c9c;
+        --green: #00ff9d;
+        --red: #ff2e63;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: 'Inter', sans-serif;
+        background: radial-gradient(circle at top left, rgba(255,46,99,0.16), transparent 28%),
+          radial-gradient(circle at bottom right, rgba(0,255,157,0.16), transparent 24%),
+          var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 2rem;
+      }
+      .panel {
+        width: min(860px, 100%);
+        background: rgba(255,255,255,0.08);
+        border: 1px solid rgba(255,255,255,0.16);
+        backdrop-filter: blur(24px);
+        border-radius: 24px;
+        padding: 1.6rem;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+      }
+      h1 { font-family: 'Space Grotesk', sans-serif; margin-bottom: 0.5rem; }
+      p { color: var(--muted); margin-bottom: 1rem; }
+      .login-box, .editor-box { display: flex; flex-direction: column; gap: 0.8rem; }
+      input, textarea, select, button {
+        width: 100%; padding: 0.9rem 1rem; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: white; font: inherit;
+      }
+      input:focus, textarea:focus, select:focus { outline: none; border-color: var(--green); }
+      button {
+        cursor: pointer; background: linear-gradient(135deg, rgba(255,46,99,0.25), rgba(0,255,157,0.16)); border: 1px solid rgba(255,255,255,0.2); color: white; font-weight: 700; }
+      .hidden { display: none; }
+      .grid { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .card { padding: 1rem; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 0.6rem; }
+      .card-actions { display: flex; gap: 0.6rem; margin-top: 0.2rem; flex-wrap: wrap; }
+      .remove-btn { background: rgba(255,46,99,0.2); color: #ffd7e2; border-color: rgba(255,46,99,0.3); }
+      .move-btn { background: rgba(255,255,255,0.08); color: var(--text); }
+      .message { color: var(--green); min-height: 1.2rem; }
+      .message.error { color: var(--red); }
+      @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <div id="login-view" class="login-box">
+        <h1>Admin Access</h1>
+        <p>Sign in to manage ongoing projects.</p>
+        <input id="username" type="text" placeholder="Username" />
+        <input id="password" type="password" placeholder="Password" />
+        <button id="login-btn">Login</button>
+        <p id="message" class="message"></p>
+      </div>
+
+      <div id="editor-view" class="editor-box hidden">
+        <h1>Project Manager</h1>
+        <p>Update the featured projects shown on the portfolio.</p>
+        <div class="grid">
+          <div class="card">
+            <label for="title-0">Project 1 Title</label>
+            <input id="title-0" type="text" />
+            <label for="desc-0">Project 1 Description</label>
+            <textarea id="desc-0" rows="3"></textarea>
+          </div>
+          <div class="card">
+            <label for="title-1">Project 2 Title</label>
+            <input id="title-1" type="text" />
+            <label for="desc-1">Project 2 Description</label>
+            <textarea id="desc-1" rows="3"></textarea>
+          </div>
+          <div class="card">
+            <label for="title-2">Project 3 Title</label>
+            <input id="title-2" type="text" />
+            <label for="desc-2">Project 3 Description</label>
+            <textarea id="desc-2" rows="3"></textarea>
+          </div>
+        </div>
+        <button id="add-project-btn">Add Project</button>
+        <button id="clear-btn" type="button">Clear All Projects</button>
+        <button id="refresh-btn" type="button">Refresh Portfolio</button>
+        <button id="save-btn">Save Projects</button>
+        <p id="editor-message" class="message"></p>
+      </div>
+    </div>
+
+    <script>
+      const PROJECTS_KEY = 'nova-projects-v1';
+      const PROJECTS_META_KEY = 'nova-projects-updated-at';
+      const PROJECTS_CHANNEL = 'nova-projects-channel';
+      let projects = [];
+      const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(PROJECTS_CHANNEL) : null;
+
+      const loginView = document.getElementById('login-view');
+      const editorView = document.getElementById('editor-view');
+      const usernameInput = document.getElementById('username');
+      const passwordInput = document.getElementById('password');
+      const messageBox = document.getElementById('message');
+      const editorMessage = document.getElementById('editor-message');
+      const grid = document.querySelector('.grid');
+
+      function getDefaultProjects() {
+        return [
+          { title: 'Neon Commerce', description: 'Immersive product launch experience with liquid transitions.', previewClass: 'preview-a' },
+          { title: 'Pulse Studio', description: 'Editorial landing page with kinetic typography and glow.', previewClass: 'preview-b' },
+          { title: 'Orbit Journal', description: 'Minimal blog UI with dynamic storytelling and smooth navigation.', previewClass: 'preview-c' }
+        ];
+      }
+
+      function loadProjects() {
+        const saved = localStorage.getItem(PROJECTS_KEY);
+        if (!saved) {
+          projects = getDefaultProjects();
+        } else {
+          try { projects = JSON.parse(saved); } catch (e) { projects = getDefaultProjects(); }
+        }
+      }
+
+      function renderEditor() {
+        grid.innerHTML = '';
+        projects.forEach((project, index) => {
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.innerHTML = `
+            <label for="title-${index}">Project ${index + 1} Title</label>
+            <input id="title-${index}" class="title-input" type="text" value="${project.title.replace(/"/g, '&quot;')}" />
+            <label for="desc-${index}">Project ${index + 1} Description</label>
+            <textarea id="desc-${index}" class="desc-input" rows="3">${project.description.replace(/"/g, '&quot;')}</textarea>
+            <label for="image-${index}">Project ${index + 1} Image URL</label>
+            <input id="image-${index}" class="image-input" type="text" value="${(project.imageUrl || '').replace(/"/g, '&quot;')}" placeholder="https://example.com/image.jpg" />
+            <label for="preview-${index}">Preview Style</label>
+            <select id="preview-${index}" class="preview-select">
+              <option value="preview-a" ${project.previewClass === 'preview-a' ? 'selected' : ''}>Neon</option>
+              <option value="preview-b" ${project.previewClass === 'preview-b' ? 'selected' : ''}>Pulse</option>
+              <option value="preview-c" ${project.previewClass === 'preview-c' ? 'selected' : ''}>Orbit</option>
+            </select>
+            <div class="card-actions">
+              <button type="button" class="move-btn" data-action="move-up" data-index="${index}">Move Up</button>
+              <button type="button" class="move-btn" data-action="move-down" data-index="${index}">Move Down</button>
+              <button type="button" class="remove-btn" data-action="remove" data-index="${index}">Remove</button>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+      }
+
+      function collectEditorValues() {
+        const updatedProjects = [];
+        const cards = grid.querySelectorAll('.card');
+        cards.forEach((card, index) => {
+          const titleInput = card.querySelector('.title-input');
+          const descInput = card.querySelector('.desc-input');
+          const imageInput = card.querySelector('.image-input');
+          const previewSelect = card.querySelector('.preview-select');
+          updatedProjects.push({
+            ...projects[index],
+            title: titleInput.value.trim() || `Project ${index + 1}`,
+            description: descInput.value.trim() || 'Add your project description here.',
+            imageUrl: imageInput.value.trim(),
+            previewClass: previewSelect.value || 'preview-a'
+          });
+        });
+        projects = updatedProjects;
+      }
+
+      function notifyProjectsChanged() {
+        const stamp = Date.now().toString();
+        localStorage.setItem(PROJECTS_META_KEY, stamp);
+        localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+        if (channel) channel.postMessage({ type: 'projects-updated', projects });
+        window.postMessage({ type: 'projects-updated', projects }, window.location.origin);
+        window.dispatchEvent(new Event('projects-updated'));
+      }
+
+      function saveProjects() {
+        collectEditorValues();
+        notifyProjectsChanged();
+        editorMessage.textContent = 'Projects saved successfully.';
+        editorMessage.classList.remove('error');
+      }
+
+      document.getElementById('login-btn').addEventListener('click', () => {
+        if (usernameInput.value.trim() === 'admin' && passwordInput.value.trim() === 'sanija2026') {
+          loginView.classList.add('hidden');
+          editorView.classList.remove('hidden');
+          loadProjects();
+          renderEditor();
+          messageBox.textContent = '';
+          messageBox.classList.remove('error');
+        } else {
+          messageBox.textContent = 'Incorrect username or password.';
+          messageBox.classList.add('error');
+        }
+      });
+
+      document.getElementById('add-project-btn').addEventListener('click', () => {
+        const newProject = {
+          title: 'New Project',
+          description: 'Add your new project description here.',
+          imageUrl: '',
+          previewClass: 'preview-a'
+        };
+        projects.push(newProject);
+        renderEditor();
+        editorMessage.textContent = 'New project added. Save to keep it.';
+        editorMessage.classList.remove('error');
+      });
+
+      document.getElementById('clear-btn').addEventListener('click', () => {
+        projects = [];
+        renderEditor();
+        editorMessage.textContent = 'All projects cleared. Save to keep the change.';
+        editorMessage.classList.remove('error');
+      });
+
+      grid.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        const action = button.getAttribute('data-action');
+        const index = Number(button.getAttribute('data-index'));
+
+        if (action === 'remove') {
+          projects.splice(index, 1);
+          renderEditor();
+          editorMessage.textContent = 'Project removed. Save to keep the change.';
+          editorMessage.classList.remove('error');
+          return;
+        }
+
+        if (action === 'move-up' && index > 0) {
+          const [item] = projects.splice(index, 1);
+          projects.splice(index - 1, 0, item);
+          renderEditor();
+          editorMessage.textContent = 'Project moved up.';
+          editorMessage.classList.remove('error');
+        }
+
+        if (action === 'move-down' && index < projects.length - 1) {
+          const [item] = projects.splice(index, 1);
+          projects.splice(index + 1, 0, item);
+          renderEditor();
+          editorMessage.textContent = 'Project moved down.';
+          editorMessage.classList.remove('error');
+        }
+      });
+
+      document.getElementById('save-btn').addEventListener('click', () => {
+        saveProjects();
+      });
+
+      document.getElementById('refresh-btn').addEventListener('click', () => {
+        notifyProjectsChanged();
+        editorMessage.textContent = 'Portfolio refresh signal sent.';
+        editorMessage.classList.remove('error');
+      });
+    </script>
+  </body>
+</html>
